@@ -1,0 +1,603 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0"/>
+  <title>Friendly Note Taker Pro</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css"/>
+  <script src="https://cdn.jsdelivr.net/npm/marked/marked.min.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/docx@7.8.2/build/index.js"></script>
+  <style>
+    :root{--primary-50:#f0f9ff;--primary-500:#0ea5e9}
+    .flashcard{perspective:1000px;height:auto}
+    .flashcard-inner{position:relative;transition:transform .6s;transform-style:preserve-3d}
+    .flashcard.flipped .flashcard-inner{transform:rotateY(180deg)}
+    .flashcard-front,.flashcard-back{position:relative;backface-visibility:hidden;padding:1rem;border-radius:0.5rem}
+    .flashcard-back{transform:rotateY(180deg)}
+    .word-count{position:absolute;bottom:10px;right:10px;background:rgba(0,0,0,.6);color:#fff;padding:2px 8px;border-radius:10px;font-size:.8rem}
+  </style>
+</head>
+<body class="bg-gray-50 dark:bg-gray-900 text-gray-900 dark:text-gray-100 transition-colors duration-200 font-sans">
+  <div class="flex flex-col md:flex-row h-screen overflow-hidden">
+    <!-- Sidebar -->
+    <div class="w-full md:w-64 bg-primary-700 text-white flex flex-col border-r border-gray-200">
+      <div class="p-4 flex items-center space-x-3 border-b border-primary-600">
+        <div class="w-10 h-10 rounded-full bg-primary-600 flex items-center justify-center">
+          <i class="fas fa-brain text-xl"></i>
+        </div>
+        <h1 class="text-xl font-bold">NoteTaker Pro</h1>
+      </div>
+      <nav class="flex-1 overflow-y-auto py-4">
+        <div class="px-4 space-y-2">
+          <a href="#" data-tab="notes" class="flex items-center space-x-3 p-3 rounded-lg bg-primary-600 text-white nav-link active">
+            <i class="fas fa-sticky-note"></i><span>Notes</span>
+          </a>
+          <a href="#" data-tab="dashboard" class="flex items-center space-x-3 p-3 rounded-lg hover:bg-primary-600 text-primary-100 nav-link">
+            <i class="fas fa-tachometer-alt"></i><span>Dashboard</span>
+          </a>
+          <a href="#" data-tab="analytics" class="flex items-center space-x-3 p-3 rounded-lg hover:bg-primary-600 text-primary-100 nav-link">
+            <i class="fas fa-chart-bar"></i><span>Analytics</span>
+          </a>
+          <a href="#" data-tab="settings" class="flex items-center space-x-3 p-3 rounded-lg hover:bg-primary-600 text-primary-100 nav-link">
+            <i class="fas fa-cog"></i><span>Settings</span>
+          </a>
+          <a href="#" data-tab="guide" class="flex items-center space-x-3 p-3 rounded-lg hover:bg-primary-600 text-primary-100 nav-link">
+            <i class="fas fa-question-circle"></i><span>Guide</span>
+          </a>
+        </div>
+        <div class="px-4 mt-6">
+          <label class="block text-sm font-medium mb-2">Note Template</label>
+          <select id="note-template" class="w-full bg-primary-600 rounded-lg p-2 text-white">
+            <option value="standard">Standard</option>
+            <option value="meeting">Meeting</option>
+            <option value="lecture">Lecture</option>
+            <option value="journal">Journal</option>
+            <option value="todo">To-Do List</option>
+            <option value="code">Code Snippets</option>
+            <option value="research">Research Notes</option>
+          </select>
+          <div id="template-preview" class="mt-3 text-sm">Blank note template</div>
+        </div>
+        <div class="px-4 mt-6 space-y-2">
+          <button id="start-voice" class="w-full flex items-center justify-center space-x-2 bg-primary-600 text-white py-2 px-4 rounded-lg">
+            <i id="start-voice-icon" class="fas fa-microphone"></i><span id="start-voice-text"> Start Voice</span>
+          </button>
+
+          <button id="save-notes" class="w-full flex items-center justify-center space-x-2 bg-blue-600 text-white py-2 px-4 rounded-lg">
+            <i class="fas fa-save"></i><span> Save Notes</span>
+          </button>
+
+          <!-- ADDED: AI Summarize button (minimal addition) -->
+          <button id="ai-summarize" class="w-full flex items-center justify-center space-x-2 bg-yellow-500 text-white py-2 px-4 rounded-lg">
+            <i class="fas fa-robot"></i><span> AI Summarize</span>
+          </button>
+
+          <button id="download-audio" class="w-full flex items-center justify-center space-x-2 bg-indigo-600 text-white py-2 px-4 rounded-lg hidden">
+            <i class="fas fa-download"></i><span> Download Last Recording</span>
+          </button>
+
+          <button id="clear-notes" class="w-full flex items-center justify-center space-x-2 bg-red-600 text-white py-2 px-4 rounded-lg">
+            <i class="fas fa-trash-alt"></i><span> Clear Notes</span>
+          </button>
+        </div>
+        <div class="px-4 mt-6 text-center">
+          <div id="datetime" class="text-sm"></div>
+        </div>
+      </nav>
+    </div>
+
+    <!-- Main content -->
+    <div class="flex-1 overflow-auto">
+      <div class="p-4 border-b border-gray-200 flex items-center justify-between gap-4 bg-gray-100 dark:bg-gray-800">
+        <div class="flex items-center space-x-4">
+          <input id="doc-title" type="text" placeholder="Document Title" class="bg-gray-100 border rounded-lg p-2 dark:bg-gray-700 dark:border-gray-600">
+        </div>
+        <div class="flex items-center space-x-4">
+          <button id="save-docx" class="flex items-center space-x-2 bg-primary-600 text-white py-2 px-4 rounded-lg">
+            <i class="fas fa-file-word"></i><span> Save Docx</span>
+          </button>
+          <button id="save-md" class="flex items-center space-x-2 bg-primary-600 text-white py-2 px-4 rounded-lg">
+            <i class="fas fa-file-code"></i><span> Save Markdown</span>
+          </button>
+        </div>
+      </div>
+
+      <!-- Tabs -->
+      <div class="p-4">
+        <div class="border-b border-gray-200">
+          <ul class="flex -mb-px text-sm font-medium" id="content-tabs" role="tablist">
+            <li class="me-2"><button class="inline-block p-4 border-b-2 rounded-t-lg active border-primary-600 text-primary-600 nav-link" data-tab="notes" type="button">Notes</button></li>
+            <li class="me-2"><button class="inline-block p-4 border-b-2 border-transparent rounded-t-lg nav-link" data-tab="flashcards" type="button">Flashcards</button></li>
+            <li class="me-2"><button class="inline-block p-4 border-b-2 border-transparent rounded-t-lg nav-link" data-tab="outline" type="button">Outline</button></li>
+            <li class="me-2"><button class="inline-block p-4 border-b-2 border-transparent rounded-t-lg nav-link" data-tab="todos" type="button">To-Dos</button></li>
+            <li class="me-2"><button class="inline-block p-4 border-b-2 border-transparent rounded-t-lg nav-link" data-tab="dashboard" type="button">Dashboard</button></li>
+            <li class="me-2"><button class="inline-block p-4 border-b-2 border-transparent rounded-t-lg nav-link" data-tab="analytics" type="button">Analytics</button></li>
+            <li class="me-2"><button class="inline-block p-4 border-b-2 border-transparent rounded-t-lg nav-link" data-tab="settings" type="button">Settings</button></li>
+            <li class="me-2"><button class="inline-block p-4 border-b-2 border-transparent rounded-t-lg nav-link" data-tab="guide" type="button">Guide</button></li>
+          </ul>
+        </div>
+
+        <!-- Notes content -->
+        <div id="notes-content" class="tab-content mt-4">
+          <div class="grid grid-cols-1 lg:grid-cols-2 gap-6">
+            <div class="relative">
+              <div class="flex justify-between items-center mb-2">
+                <label class="block text-sm font-medium">Voice Input (transcript)</label>
+                <div class="flex items-center space-x-2">
+                  <span id="voice-status" class="text-xs text-gray-500">Idle</span>
+                  <div id="voice-indicator" class="w-3 h-3 rounded-full bg-gray-300"></div>
+                </div>
+              </div>
+              <textarea id="voice-input" class="w-full h-64 bg-gray-100 border rounded-lg p-4 resize-none dark:bg-gray-800"></textarea>
+              <div class="word-count" id="voice-word-count">0 words</div>
+            </div>
+
+            <div class="relative">
+              <label class="block text-sm font-medium mb-2">Manual Notes</label>
+              <textarea id="manual-notes" class="w-full h-64 bg-gray-100 border rounded-lg p-4 resize-none dark:bg-gray-800"></textarea>
+              <div class="word-count" id="manual-word-count">0 words</div>
+
+              <!-- ADDED: AI Summary output area (minimal UI addition) -->
+              <div id="ai-summary-container" class="mt-4 bg-gray-100 dark:bg-gray-800 border rounded-lg p-4 hidden">
+                <h3 class="font-semibold mb-2">AI Summary</h3>
+                <div id="ai-summary-text" class="text-gray-700 dark:text-gray-200">No summary yet.</div>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <!-- Flashcards, Outline, Todos, Dashboard, Analytics, Settings, Guide placeholders -->
+        <div id="flashcards-content" class="tab-content mt-4 hidden">
+          <div class="flex justify-center mb-6 space-x-4">
+            <button id="generate-flashcards" class="bg-primary-600 text-white py-2 px-4 rounded-lg"><i class="fas fa-magic"></i> Generate Flashcards</button>
+            <button id="clear-flashcards" class="bg-gray-200 py-2 px-4 rounded-lg"><i class="fas fa-trash-alt"></i> Clear Flashcards</button>
+          </div>
+          <div id="flashcards-container" class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
+            <div class="text-center text-gray-500 py-10 col-span-3"><i class="fas fa-lightbulb text-4xl mb-2"></i><p>Generate flashcards from your notes</p></div>
+          </div>
+        </div>
+
+        <div id="outline-content" class="tab-content mt-4 hidden">
+          <div class="flex justify-center mb-6 space-x-4">
+            <button id="generate-outline" class="bg-primary-600 text-white py-2 px-4 rounded-lg"><i class="fas fa-magic"></i> Generate Outline</button>
+            <button id="clear-outline" class="bg-gray-200 py-2 px-4 rounded-lg"><i class="fas fa-trash-alt"></i> Clear Outline</button>
+          </div>
+          <div id="outline-container" class="bg-gray-100 border rounded-lg p-4 markdown-content">
+            <div class="text-center text-gray-500 py-10"><i class="fas fa-project-diagram text-4xl mb-2"></i><p>Generate an organized outline from your notes</p></div>
+          </div>
+        </div>
+
+        <div id="todos-content" class="tab-content mt-4 hidden">
+          <div class="flex mb-4">
+            <input id="todo-input" type="text" placeholder="Add a new task..." class="flex-1 bg-gray-100 border rounded-l-lg p-2 dark:bg-gray-800">
+            <button id="add-todo" class="bg-primary-600 text-white py-2 px-4 rounded-r-lg"><i class="fas fa-plus"></i></button>
+          </div>
+          <div id="todos-container">
+            <div class="text-center text-gray-500 py-10"><i class="fas fa-tasks text-4xl mb-2"></i><p>Add tasks to your to-do list</p></div>
+          </div>
+        </div>
+
+        <div id="dashboard-content" class="tab-content mt-4 hidden">
+          <div class="bg-gray-100 dark:bg-gray-800 p-6 rounded-lg shadow">
+            <h2 class="text-xl font-semibold mb-2">Dashboard Overview</h2>
+            <p class="text-gray-600 dark:text-gray-300">Quick stats of your notes, tasks, and summaries.</p>
+          </div>
+        </div>
+
+        <div id="analytics-content" class="tab-content mt-4 hidden">
+          <div class="bg-gray-100 dark:bg-gray-800 p-6 rounded-lg shadow">
+            <h2 class="text-xl font-semibold mb-2">Analytics</h2>
+            <ul class="list-disc pl-5 text-gray-600 dark:text-gray-300">
+              <li>Word count trends</li>
+              <li>Most used tags</li>
+              <li>Task completion rate</li>
+            </ul>
+          </div>
+        </div>
+
+        <div id="settings-content" class="tab-content mt-4 hidden">
+          <div class="bg-gray-100 dark:bg-gray-800 p-6 rounded-lg shadow">
+            <h2 class="text-xl font-semibold mb-2">Settings</h2>
+            <p class="text-gray-600 dark:text-gray-300">Toggle dark mode, change font, manage preferences.</p>
+          </div>
+        </div>
+
+        <div id="guide-content" class="tab-content mt-4 hidden">
+          <div class="bg-gray-100 dark:bg-gray-800 p-6 rounded-lg shadow">
+            <h2 class="text-xl font-semibold mb-2">User Guide</h2>
+            <p class="text-gray-600 dark:text-gray-300">Use voice or type notes. Generate summaries/flashcards. Save in Docx or Markdown. Manage To-dos and analytics.</p>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Chatbot modal (kept but minimal) -->
+  <div id="chatbot-modal" class="fixed bottom-24 right-6 w-80 h-[32rem] bg-gray-100 dark:bg-gray-800 rounded-t-lg shadow-xl flex flex-col border border-gray-300 hidden">
+    <div class="p-3 bg-primary-600 text-white rounded-t-lg flex justify-between items-center">
+      <h3 class="font-medium">AI Assistant</h3>
+      <button id="close-chatbot" class="text-white hover:text-gray-200"><i class="fas fa-times"></i></button>
+    </div>
+    <div id="chatbot-messages" class="flex-1 overflow-y-auto p-4 space-y-4"></div>
+    <div class="p-3 border-t border-gray-200">
+      <div class="flex">
+        <input id="chatbot-input" type="text" placeholder="Ask about your notes..." class="flex-1 bg-gray-100 border rounded-l-lg p-2 dark:bg-gray-700">
+        <button id="send-chatbot" class="bg-primary-600 text-white py-2 px-4 rounded-r-lg"><i class="fas fa-paper-plane"></i></button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Toast -->
+  <div id="toast" class="hidden fixed bottom-6 right-6 bg-primary-600 text-white px-4 py-2 rounded shadow-lg"></div>
+
+  <script>
+  // ----------------- Globals & DOM -----------------
+  const BACKEND = "http://localhost:5000"; // kept for future calls
+  const startVoiceBtn = document.getElementById('start-voice');
+  const startVoiceIcon = document.getElementById('start-voice-icon');
+  const startVoiceText = document.getElementById('start-voice-text');
+  const downloadAudioBtn = document.getElementById('download-audio');
+  const saveNotesBtn = document.getElementById('save-notes');
+  const clearNotesBtn = document.getElementById('clear-notes');
+  const aiSummarizeBtn = document.getElementById('ai-summarize'); // ADDED
+  const saveDocxBtn = document.getElementById('save-docx');
+  const saveMdBtn = document.getElementById('save-md');
+  const voiceInput = document.getElementById('voice-input');
+  const manualNotes = document.getElementById('manual-notes');
+  const voiceStatus = document.getElementById('voice-status');
+  const voiceIndicator = document.getElementById('voice-indicator');
+  const voiceWordCount = document.getElementById('voice-word-count');
+  const manualWordCount = document.getElementById('manual-word-count');
+  const toast = document.getElementById('toast');
+  const docTitleInput = document.getElementById('doc-title');
+  const aiSummaryContainer = document.getElementById('ai-summary-container'); // ADDED
+  const aiSummaryText = document.getElementById('ai-summary-text'); // ADDED
+
+  let recognition = null;
+  let mediaRecorder = null;
+  let recordedChunks = [];
+  let isRecording = false;
+  let lastAudioBlob = null;
+  let lastAudioFilename = null;
+
+  // ----------------- Helpers -----------------
+  function showToast(msg, timeout=2500){
+    toast.textContent = msg; toast.classList.remove('hidden');
+    setTimeout(()=> toast.classList.add('hidden'), timeout);
+  }
+
+  function updateDateTime(){
+    const el = document.getElementById('datetime');
+    el.textContent = new Date().toLocaleString();
+  }
+  updateDateTime(); setInterval(updateDateTime, 1000);
+
+  function updateWordCounts(){
+    const voiceWords = voiceInput.value.trim() ? voiceInput.value.trim().split(/\s+/).length : 0;
+    const manualWords = manualNotes.value.trim() ? manualNotes.value.trim().split(/\s+/).length : 0;
+    voiceWordCount.textContent = voiceWords + " words";
+    manualWordCount.textContent = manualWords + " words";
+  }
+
+  // ----------------- Save / Clear -----------------
+  saveNotesBtn.addEventListener('click', ()=>{
+    localStorage.setItem('voiceInput', voiceInput.value);
+    localStorage.setItem('manualNotes', manualNotes.value);
+    localStorage.setItem('docTitle', docTitleInput.value || '');
+    showToast('Notes saved to localStorage');
+  });
+
+  clearNotesBtn.addEventListener('click', ()=>{
+    if(!confirm('Clear all notes?')) return;
+    voiceInput.value = ''; manualNotes.value = ''; docTitleInput.value = '';
+    localStorage.removeItem('voiceInput'); localStorage.removeItem('manualNotes'); localStorage.removeItem('docTitle');
+    updateWordCounts();
+    showToast('Cleared notes');
+  });
+
+  // Load saved notes
+  if(localStorage.getItem('voiceInput')) voiceInput.value = localStorage.getItem('voiceInput');
+  if(localStorage.getItem('manualNotes')) manualNotes.value = localStorage.getItem('manualNotes');
+  if(localStorage.getItem('docTitle')) docTitleInput.value = localStorage.getItem('docTitle');
+  updateWordCounts();
+
+  voiceInput.addEventListener('input', updateWordCounts);
+  manualNotes.addEventListener('input', updateWordCounts);
+
+  // ----------------- Media Recording + SpeechRecognition -----------------
+  async function startRecordingAndTranscription(){
+    // Request microphone
+    try {
+      const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
+      recordedChunks = [];
+      mediaRecorder = new MediaRecorder(stream);
+      mediaRecorder.ondataavailable = (e) => {
+        if (e.data && e.data.size > 0) recordedChunks.push(e.data);
+      };
+      mediaRecorder.onstop = () => {
+        lastAudioBlob = new Blob(recordedChunks, { type: recordedChunks[0]?.type || 'audio/webm' });
+        const filename = `recording_${new Date().toISOString().replace(/[:.]/g,'-')}.webm`;
+        lastAudioFilename = filename;
+        // show download button and create object URL
+        const url = URL.createObjectURL(lastAudioBlob);
+        // The download button is a <button>, not an <a>. We keep it simple: show button so user can download via code.
+        downloadAudioBtn.classList.remove('hidden');
+        // store object url on the button element for later usage
+        downloadAudioBtn.dataset.url = url;
+        downloadAudioBtn.dataset.filename = filename;
+        showToast('Recording finished. Use "Download Last Recording" to save audio file.');
+      };
+      mediaRecorder.start();
+
+      // SpeechRecognition (transcription)
+      const SpeechRecognition = window.SpeechRecognition || window.webkitSpeechRecognition;
+      if (SpeechRecognition) {
+        recognition = new SpeechRecognition();
+        recognition.continuous = true;
+        recognition.interimResults = false;
+        recognition.lang = 'en-US'; // change if needed
+        recognition.onstart = () => { voiceStatus.textContent = 'Transcribing...'; voiceIndicator.classList.add('bg-green-500'); };
+        recognition.onresult = (event) => {
+          let transcript = '';
+          for (let i = event.resultIndex; i < event.results.length; ++i) {
+            if (event.results[i].isFinal) transcript += event.results[i][0].transcript + ' ';
+          }
+          if (transcript) {
+            // append transcript to voiceInput
+            voiceInput.value = (voiceInput.value ? voiceInput.value + ' ' : '') + transcript.trim();
+            updateWordCounts();
+          }
+        };
+        recognition.onerror = (e) => { console.warn('Speech recognition error', e); };
+        recognition.onend = () => {
+          // if user didn't stop recording explicitly, keep going if still recording
+          if (isRecording) recognition.start();
+        };
+        recognition.start();
+      } else {
+        // No SpeechRecognition support
+        voiceStatus.textContent = 'Recording (no speech-to-text support)';
+        voiceIndicator.classList.add('bg-yellow-500');
+        showToast('SpeechRecognition not supported in this browser — audio will still be recorded.');
+      }
+
+      isRecording = true;
+      startVoiceIcon.className = 'fas fa-stop';
+      startVoiceText.textContent = ' Stop Voice';
+      voiceStatus.textContent = 'Recording...';
+      voiceIndicator.classList.add('bg-green-500');
+      showToast('Recording started');
+    } catch (err) {
+      console.error('getUserMedia error', err);
+      showToast('Microphone access denied or not available');
+    }
+  }
+
+  function stopRecordingAndTranscription(){
+    // stop media recorder
+    if (mediaRecorder && mediaRecorder.state !== 'inactive') {
+      mediaRecorder.stop();
+      // stop all tracks
+      mediaRecorder.stream && mediaRecorder.stream.getTracks().forEach(t => t.stop());
+    }
+    // stop recognition
+    if (recognition) {
+      try { recognition.onend = null; recognition.stop(); } catch (e) {}
+      recognition = null;
+    }
+    isRecording = false;
+    startVoiceIcon.className = 'fas fa-microphone';
+    startVoiceText.textContent = ' Start Voice';
+    voiceStatus.textContent = 'Idle';
+    voiceIndicator.classList.remove('bg-green-500','bg-yellow-500');
+    updateWordCounts();
+  }
+
+  // Start/Stop button handler
+  startVoiceBtn.addEventListener('click', async () => {
+    if (!isRecording) {
+      await startRecordingAndTranscription();
+    } else {
+      stopRecordingAndTranscription();
+    }
+  });
+
+  // Download last recording button: create anchor behavior
+  downloadAudioBtn.addEventListener('click', () => {
+    const url = downloadAudioBtn.dataset.url;
+    const filename = downloadAudioBtn.dataset.filename || (lastAudioFilename || 'recording.webm');
+    if (!url) { showToast('No recording available'); return; }
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = filename;
+    document.body.appendChild(a);
+    a.click();
+    a.remove();
+    showToast('Download started (or link opened)');
+  });
+
+  // ----------------- DOCX Export -----------------
+  saveDocxBtn.addEventListener('click', async () => {
+    try {
+      const { Document, Packer, Paragraph, TextRun, HeadingLevel } = docx;
+      const title = docTitleInput.value || 'Untitled Notes';
+      const doc = new Document({
+        sections: [{
+          properties: {},
+          children: [
+            new Paragraph({ text: title, heading: HeadingLevel.HEADING_1 }),
+            new Paragraph({ text: 'Voice Transcript', heading: HeadingLevel.HEADING_2 }),
+            new Paragraph({ children: [ new TextRun({ text: voiceInput.value || 'No voice transcript' }) ] }),
+            new Paragraph({ text: 'Manual Notes', heading: HeadingLevel.HEADING_2 }),
+            new Paragraph({ children: [ new TextRun({ text: manualNotes.value || 'No manual notes' }) ] }),
+            new Paragraph({ text: 'Recorded Audio File', heading: HeadingLevel.HEADING_2 }),
+            new Paragraph({ children: [ new TextRun({ text: lastAudioFilename ? lastAudioFilename : 'No audio recorded' }) ] }),
+          ]
+        }]
+      });
+
+      const blob = await Packer.toBlob(doc);
+      const a = document.createElement('a');
+      a.href = URL.createObjectURL(blob);
+      a.download = `${title.replace(/[^a-z0-9_\-]/gi,'_')}.docx`;
+      document.body.appendChild(a);
+      a.click();
+      a.remove();
+      showToast('DOCX saved');
+    } catch (e) {
+      console.error('DOCX export error', e);
+      showToast('Error saving DOCX');
+    }
+  });
+
+  // ----------------- Markdown Export -----------------
+  saveMdBtn.addEventListener('click', () => {
+    const title = docTitleInput.value || 'Untitled Notes';
+    const md = `# ${title}\n\n## Voice Transcript\n\n${voiceInput.value || 'No voice transcript'}\n\n## Manual Notes\n\n${manualNotes.value || 'No manual notes'}\n\n## Audio File\n\n${lastAudioFilename || 'No audio recorded'}`;
+    const blob = new Blob([md], { type: 'text/markdown' });
+    const a = document.createElement('a');
+    a.href = URL.createObjectURL(blob);
+    a.download = `${title.replace(/[^a-z0-9_\-]/gi,'_')}.md`;
+    document.body.appendChild(a);
+    a.click();
+    a.remove();
+    showToast('Markdown saved');
+  });
+
+  // ----------------- Tabs wiring -----------------
+  document.querySelectorAll('.nav-link').forEach(btn => {
+    btn.addEventListener('click', (e)=>{
+      e.preventDefault();
+      const tab = btn.dataset.tab;
+      // remove active classes
+      document.querySelectorAll('.nav-link').forEach(n=>n.classList.remove('bg-primary-600'));
+      btn.classList.add('bg-primary-600');
+      // hide all tab-content
+      document.querySelectorAll('.tab-content').forEach(c=>c.classList.add('hidden'));
+      // show chosen
+      const el = document.getElementById(tab + '-content');
+      if (el) el.classList.remove('hidden');
+    });
+  });
+
+  // ----------------- Simple generate outline & flashcards placeholders -----------------
+  document.getElementById('generate-outline')?.addEventListener('click', async () => {
+    const text = `${voiceInput.value}\n\n${manualNotes.value}`.trim();
+    if (!text) { showToast('No notes to generate outline from'); return; }
+    // simple mock outline
+    const outline = `# Outline\n\n- Summary of notes\n- Key points\n- Action items`;
+    document.getElementById('outline-container').innerHTML = marked.parse(outline);
+    showToast('Outline generated (mock)');
+  });
+
+  document.getElementById('generate-flashcards')?.addEventListener('click', async () => {
+    const text = `${voiceInput.value}\n\n${manualNotes.value}`.trim();
+    const container = document.getElementById('flashcards-container');
+    container.innerHTML = '';
+    if (!text) {
+      container.innerHTML = '<div class="text-gray-500 py-10">No content for flashcards</div>';
+      return;
+    }
+    const mock = [
+      { question: 'What is the topic?', answer: 'Notes & voice recording' },
+      { question: 'How to save?', answer: 'Use Save Docx or Save Markdown buttons' }
+    ];
+    mock.forEach((c, i) => {
+      const card = document.createElement('div');
+      card.className = 'flashcard bg-gray-100 dark:bg-gray-800 border p-4 rounded-lg';
+      card.innerHTML = `<h3 class="font-bold mb-2">Q${i+1}: ${c.question}</h3><div class="text-sm text-gray-700 dark:text-gray-200">Ans: ${c.answer}</div>`;
+      container.appendChild(card);
+    });
+    showToast('Flashcards (mock) generated');
+  });
+
+  // ----------------- To-dos -----------------
+  document.getElementById('add-todo')?.addEventListener('click', () => {
+    const taskInput = document.getElementById('todo-input');
+    const task = taskInput.value.trim();
+    if (!task) return;
+    const todosContainer = document.getElementById('todos-container');
+    const div = document.createElement('div');
+    div.className = 'flex items-center justify-between bg-gray-100 dark:bg-gray-800 border rounded-lg p-3 mb-2';
+    div.innerHTML = `<div class="flex items-center"><input type="checkbox" class="mr-3 h-5 w-5"/><span class="todo-text">${task}</span></div><button class="todo-delete text-red-500"><i class="fas fa-trash-alt"></i></button>`;
+    todosContainer.appendChild(div);
+    taskInput.value = '';
+  });
+
+  // ----------------- Chatbot minimal wiring -----------------
+  document.getElementById('send-chatbot')?.addEventListener('click', () => {
+    const msg = document.getElementById('chatbot-input').value.trim();
+    if (!msg) return;
+    const msgs = document.getElementById('chatbot-messages');
+    msgs.innerHTML += `<div class="p-2 bg-gray-200 dark:bg-gray-700 rounded mb-2">You: ${msg}</div>`;
+    msgs.innerHTML += `<div class="p-2 bg-blue-900 text-blue-100 rounded mb-2">🤖 Mock: I understood: "${msg}"</div>`;
+    document.getElementById('chatbot-input').value = '';
+  });
+
+  // ----------------- Download last recording quick link behavior -----------------
+  downloadAudioBtn.addEventListener('click', ()=>{
+    if (!lastAudioBlob && !downloadAudioBtn.dataset.url) { showToast('No recording available'); return; }
+    const url = downloadAudioBtn.dataset.url || URL.createObjectURL(lastAudioBlob);
+    const filename = downloadAudioBtn.dataset.filename || lastAudioFilename || 'recording.webm';
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = filename;
+    document.body.appendChild(a);
+    a.click();
+    a.remove();
+    showToast('Downloaded recording');
+  });
+
+  // ----------------- AI Summarizer (OFFLINE extractive) -----------------
+  // Uses simple sentence scoring by word frequency; returns 1-3 top sentences.
+  function generateExtractiveSummary(text, maxSentences = 3) {
+    if (!text || !text.trim()) return '';
+    // split into sentences (simple)
+    const sentences = text.match(/[^\.!\?]+[\.!\?]*/g) || [text];
+    if (sentences.length <= maxSentences) return sentences.join(' ').trim();
+
+    // build word freq
+    const stopwords = new Set(['the','is','in','and','to','of','a','for','on','it','that','this','with','as','are','was','but','be','by','or','an','if','at','from','we','you','i','have','has','not','they','their','so','do','can']);
+    const wordFreq = {};
+    const words = text.toLowerCase().replace(/[^a-z0-9\s]/g,' ').split(/\s+/).filter(Boolean);
+    words.forEach(w => {
+      if (!stopwords.has(w)) wordFreq[w] = (wordFreq[w] || 0) + 1;
+    });
+
+    // score sentences
+    const sentenceScores = sentences.map(s => {
+      const ws = s.toLowerCase().replace(/[^a-z0-9\s]/g,' ').split(/\s+/).filter(Boolean);
+      let score = 0;
+      ws.forEach(w => { if (wordFreq[w]) score += wordFreq[w]; });
+      return { sentence: s.trim(), score };
+    });
+
+    // sort by score desc and pick top sentences, but preserve original order
+    const top = sentenceScores.slice().sort((a,b)=>b.score-a.score).slice(0, maxSentences);
+    const topSet = new Set(top.map(t=>t.sentence));
+    const orderedTop = sentenceScores.filter(s => topSet.has(s.sentence)).map(s => s.sentence);
+    return orderedTop.join(' ').trim();
+  }
+
+  aiSummarizeBtn.addEventListener('click', () => {
+    const combined = `${voiceInput.value}\n\n${manualNotes.value}`.trim();
+    if (!combined) { showToast('No notes available to summarize'); return; }
+    // generate summary (1-3 sentences depending on length)
+    const approxSentences = Math.min(3, Math.max(1, Math.floor((combined.split(/\.\s+/).length)/2)));
+    const summary = generateExtractiveSummary(combined, approxSentences);
+    aiSummaryText.textContent = summary || 'Could not generate summary';
+    aiSummaryContainer.classList.remove('hidden');
+    showToast('AI summary generated (offline)');
+  });
+
+  // ----------------- Prevent navigation weirdness: ensure notes saved on unload -----------------
+  window.addEventListener('beforeunload', ()=>{
+    localStorage.setItem('voiceInput', voiceInput.value);
+    localStorage.setItem('manualNotes', manualNotes.value);
+    localStorage.setItem('docTitle', docTitleInput.value || '');
+  });
+
+  </script>
+</body>
+</html>
